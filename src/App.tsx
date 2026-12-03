@@ -10,6 +10,16 @@ import { OfflineIndicator } from './components/PWAInstallButton';
 import { StartScreen } from './components/StartScreen';
 import { TitleScreen } from './components/TitleScreen';
 import { TournamentHub } from './components/TournamentHub';
+import { getArenaInfo } from './data/arenas';
+import {
+  appendPostFightSocialPosts,
+  createSocialPostAction,
+  ensureCareerSocialState,
+  getFighterTapeMeta,
+  getSocialPurseBonusPct,
+  likeSocialPost,
+  replySocialPost,
+} from './data/careerSocial';
 import {
   buildCareerFighterProfile,
   CAREER_LEAGUES,
@@ -19,6 +29,7 @@ import {
   getEnergyRecoveryBonus,
   getFightersByWeightClass,
   getTrainingBonusMultiplier,
+  getWeightClassInfo,
   PLAYABLE_FIGHTERS,
 } from './data/fighters';
 import {
@@ -28,6 +39,7 @@ import {
 import { soundEngine } from './engine/audio';
 import { BoxingSceneController, FightConfig } from './engine/BoxingScene';
 import { normalizeHairStyle } from './engine/hairStrandHelpers';
+import { getUiText } from './i18n/translations';
 import {
   ArenaId,
   AttackTarget,
@@ -42,6 +54,8 @@ import {
   GameSettings,
   OpponentProfile,
   SongTrackMode,
+  TaleOfTheTapeCorner,
+  TaleOfTheTapeData,
   TouchControlId,
   TouchControlsConfig,
   TournamentState,
@@ -179,6 +193,13 @@ function loadSavedSettings(): GameSettings {
     if (!raw) return adaptiveDefaults;
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
+      language:
+        parsed.language === 'en' ||
+        parsed.language === 'id' ||
+        parsed.language === 'ja' ||
+        parsed.language === 'es'
+          ? parsed.language
+          : DEFAULT_SETTINGS.language,
       songVolume:
         typeof parsed.songVolume === 'number'
           ? Math.max(0, Math.min(100, parsed.songVolume))
@@ -421,8 +442,10 @@ export default function App() {
 
   const [activeFightMeta, setActiveFightMeta] = useState<{
     fightKind: 'free' | 'career' | 'exhibition' | 'tournament';
+    playerProfile: FighterProfile;
     playerName: string;
     opponent: OpponentProfile;
+    arenaId: ArenaId;
     lastConfig: FightConfig;
   } | null>(null);
 
@@ -571,8 +594,10 @@ export default function App() {
       setSelectedFighter(requestedFighter);
       setActiveFightMeta({
         fightKind: 'free',
+        playerProfile: requestedFighter,
         playerName: requestedFighter.name,
         opponent: opp,
+        arenaId: 'iron_garden',
         lastConfig: config,
       });
       controller.startFight(config);
@@ -809,14 +834,18 @@ export default function App() {
         baseStats: data.baseStats,
         entranceTrack: data.entranceTrack,
       });
-      setCareer(fresh);
-      const customProfile = buildCareerFighterProfile(fresh);
+      const initialized: CareerState = {
+        ...fresh,
+        social: ensureCareerSocialState(fresh, CAREER_LEAGUES[0].opponents[0], settings.language),
+      };
+      setCareer(initialized);
+      const customProfile = buildCareerFighterProfile(initialized);
       navigateWithLoading('Entering Career Gym...', () => {
         sceneRef.current?.setupWaitingRoom(customProfile, true);
         setScreen('career');
       });
     },
-    [navigateWithLoading],
+    [navigateWithLoading, settings.language],
   );
 
   const handleContinueCareer = useCallback(() => {
@@ -861,8 +890,10 @@ export default function App() {
       setPaused(false);
       setActiveFightMeta({
         fightKind,
+        playerProfile,
         playerName,
         opponent,
+        arenaId,
         lastConfig: config,
       });
       navigateWithLoading(
@@ -1062,8 +1093,10 @@ export default function App() {
         const league = CAREER_LEAGUES[career.leagueIndex] ?? CAREER_LEAGUES[0];
         const won = hud.winner === 'player';
         const isKo = hud.winMethod === 'KO' || hud.winMethod === 'TKO';
-        const purseEarned =
+        const hypeBonusPct = getSocialPurseBonusPct(career.social?.hype ?? 0);
+        const basePurseEarned =
           opp.purse + (won ? opp.winBonus : 0) + (won && isKo ? opp.koBonus : 0);
+        const purseEarned = Math.round(basePurseEarned * (1 + hypeBonusPct / 100));
 
         setCareer((prev) => {
           if (!prev) return prev;
@@ -1101,6 +1134,14 @@ export default function App() {
             opponentIndexInLeague: nextOppIdx,
             beltsWon: nextBelts,
             isHallOfFame: nextHall,
+            social: appendPostFightSocialPosts(
+              prev,
+              opp,
+              won,
+              hud.winMethod ?? 'UD',
+              hud.round,
+              settings.language,
+            ),
             history: [
               {
                 id: `${prev.week}-${opp.id}-${Date.now()}`,
@@ -1156,9 +1197,51 @@ export default function App() {
     selectedFighter,
     freeRightFighter,
     freePlayerCorner,
+    settings.language,
     enterWaitingRoomTitle,
     navigateWithLoading,
   ]);
+
+  const handleSocialAction = useCallback(
+    (action: 'training' | 'callout' | 'fans', nextOpp: OpponentProfile) => {
+      setCareer((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          social: createSocialPostAction(prev, action, nextOpp, settings.language),
+        };
+      });
+    },
+    [settings.language],
+  );
+
+  const handleLikeSocialPost = useCallback(
+    (postId: string, nextOpp: OpponentProfile) => {
+      setCareer((prev) => {
+        if (!prev) return prev;
+        const currentSocial = ensureCareerSocialState(prev, nextOpp, settings.language);
+        return {
+          ...prev,
+          social: likeSocialPost(currentSocial, postId),
+        };
+      });
+    },
+    [settings.language],
+  );
+
+  const handleReplySocialPost = useCallback(
+    (postId: string, nextOpp: OpponentProfile) => {
+      setCareer((prev) => {
+        if (!prev) return prev;
+        const currentSocial = ensureCareerSocialState(prev, nextOpp, settings.language);
+        return {
+          ...prev,
+          social: replySocialPost(currentSocial, postId, prev.customName, settings.language),
+        };
+      });
+    },
+    [settings.language],
+  );
 
   const handleRematch = useCallback(() => {
     if (!activeFightMeta) return;
@@ -1195,6 +1278,14 @@ export default function App() {
 
   const handleGuardChange = useCallback((active: boolean) => {
     sceneRef.current?.setGuarding(active);
+  }, []);
+
+  const handleSkipArenaIntro = useCallback(() => {
+    sceneRef.current?.skipArenaIntro();
+  }, []);
+
+  const handleSkipTaleOfTheTape = useCallback(() => {
+    sceneRef.current?.skipTaleOfTheTape();
   }, []);
 
   const handleSkipHighlight = useCallback(() => {
@@ -1261,6 +1352,7 @@ export default function App() {
             style={{ opacity: 0 }}
           />
           <StartScreen
+            language={settings.language}
             muted={settings.muted}
             onToggleMute={handleToggleMute}
             onEnterMenu={handleEnterMenu}
@@ -1341,12 +1433,16 @@ export default function App() {
       {screen === 'career' && career && (
         <CareerHub
           career={career}
+          language={settings.language}
           muted={settings.muted}
           onToggleMute={handleToggleMute}
           onRunTraining={handleRunTraining}
           onCompleteBagDrill={handleCompleteBagDrill}
           onUpdateEntranceTrack={handleUpdateEntranceTrack}
           onBuyUpgrade={handleBuyUpgrade}
+          onSocialAction={handleSocialAction}
+          onLikeSocialPost={handleLikeSocialPost}
+          onReplySocialPost={handleReplySocialPost}
           onStartNextBout={handleStartCareerBout}
           onExitToTitle={enterWaitingRoomTitle}
         />
@@ -1364,45 +1460,97 @@ export default function App() {
         />
       )}
 
-      {screen === 'fighting' && activeFightMeta && (
-        <FightHUD
-          hud={hud}
-          playerName={activeFightMeta.playerName}
-          opponentName={activeFightMeta.opponent.name}
-          opponentNickname={activeFightMeta.opponent.nickname}
-          playerCorner={activeFightMeta.lastConfig.playerCorner ?? 'red'}
-          isCareerFight={activeFightMeta.fightKind === 'career'}
-          isTournamentFight={activeFightMeta.fightKind === 'tournament'}
-          purseInfo={
-            activeFightMeta.fightKind === 'career'
-              ? {
-                  purse: activeFightMeta.opponent.purse,
-                  winBonus: activeFightMeta.opponent.winBonus,
-                  koBonus: activeFightMeta.opponent.koBonus,
-                }
-              : undefined
-          }
-          paused={paused}
-          muted={settings.muted}
-          settings={settings}
-          onUpdateSettings={handleUpdateSettings}
-          onToggleMute={handleToggleMute}
-          onTogglePause={handleTogglePause}
-          onAnalogChange={handleAnalogChange}
-          onAttack={handleAttack}
-          onToggleBodyTarget={handleToggleBodyTarget}
-          onClinch={handleClinch}
-          onCornerFocus={handleCornerFocus}
-          onSkipBetweenRounds={handleSkipBetweenRounds}
-          onDodge={handleDodge}
-          onGuardChange={handleGuardChange}
-          onSkipHighlight={handleSkipHighlight}
-          onSkipWalkout={handleSkipWalkout}
-          onSkipCelebration={handleSkipCelebration}
-          onFinishExit={handleExitFight}
-          onRematch={handleRematch}
-        />
-      )}
+      {screen === 'fighting' && activeFightMeta && (() => {
+        const arena = getArenaInfo(activeFightMeta.arenaId);
+        const uiText = getUiText(settings.language);
+        const isBlueCorner = (activeFightMeta.lastConfig.playerCorner ?? 'red') === 'blue';
+        const playerTape = getFighterTapeMeta(
+          activeFightMeta.playerProfile,
+          activeFightMeta.fightKind === 'career' ? career : null,
+        );
+        const oppTape = getFighterTapeMeta(activeFightMeta.opponent);
+        const playerCornerInfo: TaleOfTheTapeCorner = {
+          name: activeFightMeta.playerName,
+          origin: playerTape.origin,
+          record: playerTape.record,
+          age: playerTape.age,
+          heightDisplay: activeFightMeta.playerProfile.heightDisplay,
+          weightDisplay: activeFightMeta.playerProfile.weightDisplay,
+          reachDisplay: activeFightMeta.playerProfile.reachDisplay,
+        };
+        const oppCornerInfo: TaleOfTheTapeCorner = {
+          name: activeFightMeta.opponent.name,
+          origin: oppTape.origin,
+          record: oppTape.record,
+          age: oppTape.age,
+          heightDisplay: activeFightMeta.opponent.heightDisplay,
+          weightDisplay: activeFightMeta.opponent.weightDisplay,
+          reachDisplay: activeFightMeta.opponent.reachDisplay,
+        };
+        const isTitleBout =
+          activeFightMeta.fightKind === 'career'
+            ? activeFightMeta.opponent.rankInLeague === 1
+            : activeFightMeta.fightKind === 'exhibition' &&
+              activeFightMeta.opponent.rankInLeague === 1;
+        const divisionInfo = getWeightClassInfo(activeFightMeta.playerProfile.weightClass);
+        const tapeData: TaleOfTheTapeData = {
+          divisionTitle: divisionInfo.name.toUpperCase(),
+          isTitleBout,
+          boutSubtitle: isTitleBout ? uiText.hud.championship : uiText.hud.bout,
+          arenaName: arena.name,
+          arenaLocation: arena.location,
+          arenaCategory: arena.category,
+          left: isBlueCorner ? oppCornerInfo : playerCornerInfo,
+          right: isBlueCorner ? playerCornerInfo : oppCornerInfo,
+        };
+        const hypeMult =
+          activeFightMeta.fightKind === 'career' && career
+            ? 1 + getSocialPurseBonusPct(career.social?.hype ?? 0) / 100
+            : 1;
+
+        return (
+          <FightHUD
+            hud={hud}
+            playerName={activeFightMeta.playerName}
+            opponentName={activeFightMeta.opponent.name}
+            opponentNickname={activeFightMeta.opponent.nickname}
+            playerCorner={activeFightMeta.lastConfig.playerCorner ?? 'red'}
+            isCareerFight={activeFightMeta.fightKind === 'career'}
+            isTournamentFight={activeFightMeta.fightKind === 'tournament'}
+            purseInfo={
+              activeFightMeta.fightKind === 'career'
+                ? {
+                    purse: Math.round(activeFightMeta.opponent.purse * hypeMult),
+                    winBonus: Math.round(activeFightMeta.opponent.winBonus * hypeMult),
+                    koBonus: Math.round(activeFightMeta.opponent.koBonus * hypeMult),
+                  }
+                : undefined
+            }
+            tapeData={tapeData}
+            paused={paused}
+            muted={settings.muted}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            onToggleMute={handleToggleMute}
+            onTogglePause={handleTogglePause}
+            onAnalogChange={handleAnalogChange}
+            onAttack={handleAttack}
+            onToggleBodyTarget={handleToggleBodyTarget}
+            onClinch={handleClinch}
+            onCornerFocus={handleCornerFocus}
+            onSkipBetweenRounds={handleSkipBetweenRounds}
+            onDodge={handleDodge}
+            onGuardChange={handleGuardChange}
+            onSkipArenaIntro={handleSkipArenaIntro}
+            onSkipTaleOfTheTape={handleSkipTaleOfTheTape}
+            onSkipHighlight={handleSkipHighlight}
+            onSkipWalkout={handleSkipWalkout}
+            onSkipCelebration={handleSkipCelebration}
+            onFinishExit={handleExitFight}
+            onRematch={handleRematch}
+          />
+        );
+      })()}
 
       {isPortraitMobile && !dismissOrientationPrompt && (
         <div className="fixed inset-0 z-40 bg-[#090b10]/95 flex flex-col items-center justify-center p-6 text-center">

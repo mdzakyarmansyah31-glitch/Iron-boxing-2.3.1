@@ -13,6 +13,7 @@ import {
 import { ARENA_LIST, getArenaInfo } from '../data/arenas';
 import { CAREER_LEAGUES, PLAYABLE_FIGHTERS } from '../data/fighters';
 import { soundEngine } from '../engine/audio';
+import { getUiText } from '../i18n/translations';
 import {
   ArenaId,
   CareerState,
@@ -73,6 +74,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   settings,
   onUpdateSettings,
 }) => {
+  const t = getUiText(settings.language);
   const [view, setView] = useState<MenuView>('root');
   const [selectedOpp, setSelectedOpp] = useState<OpponentProfile>(ALL_OPPONENTS[2]);
   const [armedIndex, setArmedIndex] = useState<number | null>(null);
@@ -82,9 +84,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     () => [
       {
         id: 'freefight',
-        label: 'FREE FIGHT',
-        description:
-          'Choose from 21 fighters, set custom rounds, and enter the ring.',
+        label: t.title.freeFight,
+        description: t.title.freeFightDesc,
         tier: 'primary',
         action: () => {
           onOpenFreeFight();
@@ -92,10 +93,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       },
       {
         id: 'career',
-        label: 'CAREER',
+        label: t.title.career,
         description: savedCareer
-          ? `Continue ${savedCareer.customName} · Week ${savedCareer.week} (${savedCareer.wins}-${savedCareer.losses})`
-          : 'Create your boxer, train weekly, and win the world title.',
+          ? `${savedCareer.customName} · Week ${savedCareer.week} (${savedCareer.wins}-${savedCareer.losses})`
+          : t.title.careerNewDesc,
         tier: 'primary',
         action: () => {
           if (savedCareer) {
@@ -107,8 +108,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       },
       {
         id: 'exhibition',
-        label: 'EXHIBITION',
-        description: 'Tale of the Tape championship bouts against top contenders.',
+        label: t.title.exhibition,
+        description: t.title.exhibitionDesc,
         tier: 'primary',
         action: () => {
           setView('exhibition');
@@ -116,11 +117,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       },
       {
         id: 'tournament',
-        label: 'TOURNAMENT',
+        label: t.title.tournament,
         description:
           savedTournament && savedTournament.status === 'active'
-            ? `Resume ${savedTournament.tierName} elimination bracket`
-            : 'Compete in an 8-fighter knockout cup bracket.',
+            ? `${savedTournament.tierName}`
+            : t.title.tournamentDesc,
         tier: 'primary',
         action: () => {
           onOpenTournament();
@@ -128,8 +129,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       },
       {
         id: 'create_fighter',
-        label: 'CREATE FIGHTER',
-        description: 'Customize stance, build, appearance, and starting stats.',
+        label: t.title.createFighter,
+        description: t.title.createFighterDesc,
         tier: 'secondary',
         action: () => {
           onOpenCareerCreator();
@@ -137,8 +138,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       },
       {
         id: 'settings',
-        label: 'SETTINGS',
-        description: `Graphics: ${settings.graphicsQuality.toUpperCase()} (${settings.resolutionScale}%) · Music: ${settings.songVolume}%`,
+        label: t.title.settings,
+        description: `${settings.graphicsQuality.toUpperCase()} (${settings.resolutionScale}%) · ${settings.songVolume}%`,
         tier: 'secondary',
         action: () => {
           setView('settings');
@@ -146,6 +147,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       },
     ],
     [
+      t,
       onOpenFreeFight,
       onOpenCareerCreator,
       onOpenTournament,
@@ -254,7 +256,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             ) : (
               <Volume2 className="w-4 h-4 text-amber-400" />
             )}
-            <span>{settings.muted ? 'Muted' : `${settings.songVolume}%`}</span>
+            <span>{settings.muted ? t.common.muted : `${settings.songVolume}%`}</span>
           </button>
         </div>
       </div>
@@ -301,7 +303,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     </span>
                     {isArmed && (
                       <span className="relative z-10 shrink-0 px-1.5 py-0.5 rounded bg-black/55 border border-amber-300/60 text-amber-200 text-[9px] font-bold tracking-widest uppercase">
-                        Tap Again
+                        {t.title.tapToEnter}
                       </span>
                     )}
                   </button>
@@ -345,7 +347,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     </span>
                     {isArmed && (
                       <span className="relative z-10 shrink-0 px-1.5 py-0.5 rounded bg-black/55 border border-amber-300/60 text-amber-200 text-[9px] font-bold tracking-widest uppercase">
-                        Tap Again
+                        {t.title.tapToEnter}
                       </span>
                     )}
                   </button>
@@ -358,8 +360,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <span className="text-rose-400 mr-1.5 font-bold shrink-0">▸</span>
               <span>
                 {activeItem
-                  ? `${activeItem.description} (Tap again to enter)`
-                  : 'Select an option once, then tap again to confirm.'}
+                  ? `${activeItem.description} (${t.title.tapToEnter})`
+                  : t.title.tapToEnter}
               </span>
             </div>
           </nav>
@@ -388,10 +390,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     className="flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    <span>Back</span>
+                    <span>{t.common.back}</span>
                   </button>
                   <h2 className="font-display italic text-xl font-extrabold text-white tracking-wide uppercase">
-                    Career Mode
+                    {t.title.career}
                   </h2>
                 </div>
 
@@ -455,10 +457,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     className="flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    <span>Back</span>
+                    <span>{t.common.back}</span>
                   </button>
                   <h2 className="font-display italic text-xl font-extrabold text-white tracking-wide uppercase">
-                    Exhibition
+                    {t.title.exhibition}
                   </h2>
                 </div>
 

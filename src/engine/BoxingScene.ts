@@ -428,6 +428,10 @@ export class BoxingSceneController {
   private oppCoachSim: CoachSim | null = null;
   private refereeSim: RefereeSim | null = null;
 
+  private arenaIntroClock = 0;
+  private readonly arenaIntroDuration = 3.6;
+  private taleTapeClock = 0;
+  private readonly taleTapeDuration = 5.0;
   private walkoutClock = 0;
   private readonly walkoutDuration = 6.2;
   private celebrationClock = 0;
@@ -817,6 +821,22 @@ export class BoxingSceneController {
       if (e.repeat) return;
       this.keysHeld[e.code] = true;
       if (this.mode !== 'fight' || this.paused) return;
+
+      if (this.phase === 'arena_intro') {
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          this.skipArenaIntro();
+        }
+        return;
+      }
+
+      if (this.phase === 'tale_of_the_tape') {
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          this.skipTaleOfTheTape();
+        }
+        return;
+      }
 
       if (this.phase === 'walkout') {
         if (e.code === 'Space' || e.code === 'Enter') {
@@ -1755,8 +1775,7 @@ export class BoxingSceneController {
     );
     this.playerSim.pos.set(isBluePlayer ? 0.36 : -0.36, -1.02, -12.5);
     this.playerSim.rig.root.position.copy(this.playerSim.pos);
-    this.playerSim.anim.walkoutMode = true;
-    this.playerSim.anim.walkoutProgress = 0;
+    this.playerSim.rig.root.visible = false;
 
     this.oppSim = this.buildFighterSim(
       false,
@@ -1771,6 +1790,7 @@ export class BoxingSceneController {
       config.opponent.aiTendency,
       false,
     );
+    this.oppSim.rig.root.visible = false;
 
     this.playerCoachSim = this.buildCoachSim(
       config.playerProfile.id,
@@ -1783,6 +1803,7 @@ export class BoxingSceneController {
     );
     this.playerCoachSim.anim.mode = 'walk_with_boxer';
     this.playerCoachSim.anim.boxerSideSign = isBluePlayer ? 1 : -1;
+    this.playerCoachSim.rig.root.visible = false;
 
     this.oppCoachSim = this.buildCoachSim(
       config.opponent.id,
@@ -1794,8 +1815,10 @@ export class BoxingSceneController {
       isBluePlayer ? 0.55 : Math.PI - 0.45,
     );
     this.oppCoachSim.anim.mode = 'apron_support';
+    this.oppCoachSim.rig.root.visible = false;
 
     this.refereeSim = this.buildRefereeSim(0, -2.15, 0);
+    this.refereeSim.rig.root.visible = false;
     this.arena.setCornerStoolsVisible(false);
 
     this.announcerVoice = config.announcerVoice ?? true;
@@ -1810,7 +1833,9 @@ export class BoxingSceneController {
     this.maxRounds = config.rounds;
     this.roundDuration = config.roundSeconds;
     this.roundTimer = config.roundSeconds;
-    this.phase = 'walkout';
+    this.phase = 'arena_intro';
+    this.arenaIntroClock = 0;
+    this.taleTapeClock = 0;
     this.walkoutClock = 0;
     this.celebrationClock = 0;
     this.phaseTimer = 1.25;
@@ -1828,9 +1853,9 @@ export class BoxingSceneController {
     this.highlightIsCounter = false;
     this.winner = null;
     this.winMethod = null;
-    this.calloutText = `${config.playerName.toUpperCase()} WALKOUT`;
+    this.calloutText = null;
     this.calloutTone = 'gold';
-    this.calloutTimer = 2.6;
+    this.calloutTimer = 0;
     this.prevPerp.set(0, 0, 1);
     this.hitstopTimer = 0;
     this.shakeIntensity = 0;
@@ -1852,16 +1877,126 @@ export class BoxingSceneController {
       parries: 0,
     };
 
-    // Anchor walkout tracking camera directly in front of the entrance tunnel
-    this.camPos.set(0.35, 0.72, -8.8);
-    this.camLook.set(0, 0.15, -12.4);
+    // Start with sweeping high aerial arena camera before fighters enter
+    this.camera.fov = 44;
+    this.camera.updateProjectionMatrix();
+    this.camPos.set(6.4, 5.1, 7.2);
+    this.camLook.set(0, 0.9, 0);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
 
     soundEngine.setBattlePaused(false);
     soundEngine.playCrowdReaction('hype');
+    this.emitHud();
+  }
+
+  public skipArenaIntro() {
+    if (this.mode !== 'fight' || this.phase !== 'arena_intro') return;
+    this.advanceToTaleOfTheTape();
+  }
+
+  public skipTaleOfTheTape() {
+    if (this.mode !== 'fight' || this.phase !== 'tale_of_the_tape') return;
+    this.advanceToWalkout();
+  }
+
+  private advanceToTaleOfTheTape() {
+    if (!this.playerSim || !this.oppSim) return;
+    const isBluePlayer = this.playerCorner === 'blue';
+    const aspect = Math.max(1.33, this.camera.aspect || 1.77);
+    const dist = 2.18;
+    const halfW = dist * Math.tan(THREE.MathUtils.degToRad(38 * 0.5)) * aspect;
+    const sideOffset = Math.max(0.76, Math.min(1.16, halfW * 0.62));
+
+    const leftSim = isBluePlayer ? this.oppSim : this.playerSim;
+    const rightSim = isBluePlayer ? this.playerSim : this.oppSim;
+
+    leftSim.rig.root.visible = true;
+    leftSim.pos.set(-sideOffset, 0, 0.35);
+    leftSim.facingAngle = 0.14;
+    leftSim.rig.root.position.copy(leftSim.pos);
+    leftSim.rig.root.rotation.y = leftSim.facingAngle;
+    leftSim.anim.walkoutMode = false;
+    leftSim.anim.casualStandMode = true;
+    updateBoxerPose(leftSim.rig, leftSim.anim, 0.016);
+
+    rightSim.rig.root.visible = true;
+    rightSim.pos.set(sideOffset, 0, 0.35);
+    rightSim.facingAngle = -0.14;
+    rightSim.rig.root.position.copy(rightSim.pos);
+    rightSim.rig.root.rotation.y = rightSim.facingAngle;
+    rightSim.anim.walkoutMode = false;
+    rightSim.anim.casualStandMode = true;
+    updateBoxerPose(rightSim.rig, rightSim.anim, 0.016);
+
+    if (this.playerCoachSim) this.playerCoachSim.rig.root.visible = false;
+    if (this.oppCoachSim) this.oppCoachSim.rig.root.visible = false;
+    if (this.refereeSim) this.refereeSim.rig.root.visible = false;
+
+    this.phase = 'tale_of_the_tape';
+    this.taleTapeClock = 0;
+    this.camera.fov = 38;
+    this.camera.updateProjectionMatrix();
+    this.camPos.set(0, 1.32, 0.35 + dist + 0.12);
+    this.camLook.set(0, 1.28, 0.35);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+
     soundEngine.announceText(
-      `Main event. ${config.playerName} versus ${config.opponent.name}!`,
+      `Tale of the tape. ${this.playerSim.name} versus ${this.oppSim.name}.`,
+      this.announcerVoice,
+    );
+    this.emitHud();
+  }
+
+  private advanceToWalkout() {
+    if (!this.playerSim || !this.oppSim) return;
+    const isBluePlayer = this.playerCorner === 'blue';
+
+    this.playerSim.rig.root.visible = true;
+    this.playerSim.pos.set(isBluePlayer ? 0.36 : -0.36, -1.02, -12.5);
+    this.playerSim.facingAngle = 0;
+    this.playerSim.rig.root.position.copy(this.playerSim.pos);
+    this.playerSim.rig.root.rotation.y = 0;
+    this.playerSim.anim.casualStandMode = false;
+    this.playerSim.anim.walkoutMode = true;
+    this.playerSim.anim.walkoutProgress = 0;
+    this.playerSim.anim.walkoutStairWeight = 0;
+    this.playerSim.anim.walkoutRopeDuck = 0;
+
+    this.oppSim.rig.root.visible = true;
+    this.oppSim.pos.set(isBluePlayer ? -1.15 : 1.15, 0, 0);
+    this.oppSim.facingAngle = isBluePlayer ? Math.PI / 2 : -Math.PI / 2;
+    this.oppSim.rig.root.position.copy(this.oppSim.pos);
+    this.oppSim.rig.root.rotation.y = this.oppSim.facingAngle;
+    this.oppSim.anim.casualStandMode = false;
+    this.oppSim.anim.walkoutMode = false;
+
+    if (this.playerCoachSim) {
+      this.playerCoachSim.rig.root.visible = true;
+      this.playerCoachSim.pos.set(isBluePlayer ? -0.42 : 0.42, -1.02, -12.75);
+      this.playerCoachSim.facingAngle = 0;
+      this.playerCoachSim.rig.root.position.copy(this.playerCoachSim.pos);
+      this.playerCoachSim.rig.root.rotation.y = 0;
+      this.playerCoachSim.anim.mode = 'walk_with_boxer';
+      this.playerCoachSim.anim.walkoutProgress = 0;
+    }
+    if (this.oppCoachSim) this.oppCoachSim.rig.root.visible = true;
+    if (this.refereeSim) this.refereeSim.rig.root.visible = true;
+
+    this.phase = 'walkout';
+    this.walkoutClock = 0;
+    this.camera.fov = 42;
+    this.camera.updateProjectionMatrix();
+    this.camPos.set(0.35, 0.72, -8.8);
+    this.camLook.set(0, 0.15, -12.4);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+
+    this.setCallout(`${this.playerSim.name.toUpperCase()} WALKOUT`, 'gold', 2.6);
+    soundEngine.playCrowdReaction('hype');
+    soundEngine.announceText(
+      `Main event. ${this.playerSim.name} versus ${this.oppSim.name}!`,
       this.announcerVoice,
     );
     this.emitHud();
@@ -3496,6 +3631,40 @@ export class BoxingSceneController {
 
     if (!this.playerSim || !this.oppSim) return;
 
+    if (this.mode === 'fight' && this.phase === 'arena_intro') {
+      const ap = THREE.MathUtils.clamp(this.arenaIntroClock / this.arenaIntroDuration, 0, 1);
+      const angle = THREE.MathUtils.lerp(0.76, -0.58, ap);
+      const radius = THREE.MathUtils.lerp(9.6, 6.2, ap);
+      const height = THREE.MathUtils.lerp(5.25, 2.65, ap);
+      _camGoal.set(Math.sin(angle) * radius, height, Math.cos(angle) * radius);
+      _lookGoal.set(0, THREE.MathUtils.lerp(0.85, 1.1, ap), 0);
+      this.camPos.x = THREE.MathUtils.damp(this.camPos.x, _camGoal.x, 4.2, dt);
+      this.camPos.y = THREE.MathUtils.damp(this.camPos.y, _camGoal.y, 4.2, dt);
+      this.camPos.z = THREE.MathUtils.damp(this.camPos.z, _camGoal.z, 4.2, dt);
+      this.camLook.x = THREE.MathUtils.damp(this.camLook.x, _lookGoal.x, 4.8, dt);
+      this.camLook.y = THREE.MathUtils.damp(this.camLook.y, _lookGoal.y, 4.8, dt);
+      this.camLook.z = THREE.MathUtils.damp(this.camLook.z, _lookGoal.z, 4.8, dt);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
+    if (this.mode === 'fight' && this.phase === 'tale_of_the_tape') {
+      const tp = THREE.MathUtils.clamp(this.taleTapeClock / this.taleTapeDuration, 0, 1);
+      const dist = THREE.MathUtils.lerp(2.3, 2.12, tp);
+      _camGoal.set(Math.sin(this.elapsed * 0.45) * 0.025, 1.32, 0.35 + dist);
+      _lookGoal.set(0, 1.28, 0.35);
+      this.camPos.x = THREE.MathUtils.damp(this.camPos.x, _camGoal.x, 5.5, dt);
+      this.camPos.y = THREE.MathUtils.damp(this.camPos.y, _camGoal.y, 5.5, dt);
+      this.camPos.z = THREE.MathUtils.damp(this.camPos.z, _camGoal.z, 5.5, dt);
+      this.camLook.x = THREE.MathUtils.damp(this.camLook.x, _lookGoal.x, 5.5, dt);
+      this.camLook.y = THREE.MathUtils.damp(this.camLook.y, _lookGoal.y, 5.5, dt);
+      this.camLook.z = THREE.MathUtils.damp(this.camLook.z, _lookGoal.z, 5.5, dt);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
     if (this.mode === 'fight' && this.phase === 'walkout') {
       const wp = THREE.MathUtils.clamp(this.walkoutClock / this.walkoutDuration, 0, 1);
       const px = this.playerSim.pos.x;
@@ -4050,6 +4219,44 @@ export class BoxingSceneController {
     if (this.calloutTimer > 0) {
       this.calloutTimer = Math.max(0, this.calloutTimer - dt);
       if (this.calloutTimer === 0) this.calloutText = null;
+    }
+
+    if (this.phase === 'arena_intro') {
+      this.arenaIntroClock += dt;
+      if (this.arenaIntroClock >= this.arenaIntroDuration) {
+        this.advanceToTaleOfTheTape();
+      }
+      return;
+    }
+
+    if (this.phase === 'tale_of_the_tape') {
+      this.taleTapeClock += dt;
+      const isBluePlayer = this.playerCorner === 'blue';
+      const aspect = Math.max(1.33, this.camera.aspect || 1.77);
+      const sideOffset = Math.max(
+        0.76,
+        Math.min(1.16, 2.18 * Math.tan(THREE.MathUtils.degToRad(38 * 0.5)) * aspect * 0.62),
+      );
+      const leftSim = isBluePlayer ? this.oppSim : this.playerSim;
+      const rightSim = isBluePlayer ? this.playerSim : this.oppSim;
+      leftSim.pos.set(-sideOffset, 0, 0.35);
+      leftSim.rig.root.position.copy(leftSim.pos);
+      leftSim.rig.root.rotation.y = 0.14;
+      rightSim.pos.set(sideOffset, 0, 0.35);
+      rightSim.rig.root.position.copy(rightSim.pos);
+      rightSim.rig.root.rotation.y = -0.14;
+
+      this.playerSim.anim.time += dt;
+      this.oppSim.anim.time += dt;
+      this.playerSim.anim.casualStandMode = true;
+      this.oppSim.anim.casualStandMode = true;
+      updateBoxerPose(this.playerSim.rig, this.playerSim.anim, dt);
+      updateBoxerPose(this.oppSim.rig, this.oppSim.anim, dt);
+
+      if (this.taleTapeClock >= this.taleTapeDuration) {
+        this.advanceToWalkout();
+      }
+      return;
     }
 
     if (this.phase === 'walkout') {
@@ -4921,11 +5128,15 @@ export class BoxingSceneController {
           )
         : 0;
     const phaseProgress =
-      this.phase === 'walkout'
-        ? THREE.MathUtils.clamp(this.walkoutClock / this.walkoutDuration, 0, 1)
-        : this.phase === 'celebration'
-          ? THREE.MathUtils.clamp(this.celebrationClock / this.celebrationDuration, 0, 1)
-          : highlightProgress;
+      this.phase === 'arena_intro'
+        ? THREE.MathUtils.clamp(this.arenaIntroClock / this.arenaIntroDuration, 0, 1)
+        : this.phase === 'tale_of_the_tape'
+          ? THREE.MathUtils.clamp(this.taleTapeClock / this.taleTapeDuration, 0, 1)
+          : this.phase === 'walkout'
+            ? THREE.MathUtils.clamp(this.walkoutClock / this.walkoutDuration, 0, 1)
+            : this.phase === 'celebration'
+              ? THREE.MathUtils.clamp(this.celebrationClock / this.celebrationDuration, 0, 1)
+              : highlightProgress;
 
     this.onHudUpdate({
       playerHp: Math.ceil(this.playerSim.hp),
@@ -5182,7 +5393,10 @@ export class BoxingSceneController {
             ? 0.95
             : this.phase === 'highlight' || this.phase === 'knockdown'
               ? 0.88
-              : this.phase === 'walkout' || this.phase === 'intro'
+              : this.phase === 'arena_intro' ||
+                  this.phase === 'tale_of_the_tape' ||
+                  this.phase === 'walkout' ||
+                  this.phase === 'intro'
                 ? 0.58
                 : this.phase === 'between_rounds'
                   ? 0.42

@@ -16,7 +16,9 @@ import {
   Volume2,
 } from 'lucide-react';
 import { soundEngine } from '../engine/audio';
+import { getUiText, LANGUAGE_LABELS } from '../i18n/translations';
 import {
+  AppLanguage,
   BloomQuality,
   CameraMode,
   CameraShakeLevel,
@@ -118,13 +120,7 @@ const TRACK_CATALOG: TrackMeta[] = [
   },
 ];
 
-const TABS: { id: SettingsTabId; label: string; icon: React.ReactNode }[] = [
-  { id: 'gameplay', label: 'GAMEPLAY', icon: <Gamepad2 className="w-4 h-4" /> },
-  { id: 'controls', label: 'CONTROLS', icon: <SlidersHorizontal className="w-4 h-4" /> },
-  { id: 'graphics', label: 'GRAPHICS', icon: <Monitor className="w-4 h-4" /> },
-  { id: 'audio', label: 'AUDIO', icon: <Volume2 className="w-4 h-4" /> },
-  { id: 'music', label: 'MUSIC', icon: <Music className="w-4 h-4" /> },
-];
+const TAB_IDS: SettingsTabId[] = ['gameplay', 'controls', 'graphics', 'audio', 'music'];
 
 interface SettingRowDef {
   id: string;
@@ -194,11 +190,23 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onClose,
   initialTab = 'graphics',
 }) => {
+  const t = getUiText(settings.language);
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [musicPlaying, setMusicPlaying] = useState<boolean>(() => soundEngine.isSongPlaying());
   const [resetFlash, setResetFlash] = useState(false);
   const [customizerOpen, setCustomizerOpen] = useState(false);
+
+  const tabs = useMemo(
+    () => [
+      { id: 'gameplay' as const, label: t.settings.tabs.gameplay, icon: <Gamepad2 className="w-4 h-4" /> },
+      { id: 'controls' as const, label: t.settings.tabs.controls, icon: <SlidersHorizontal className="w-4 h-4" /> },
+      { id: 'graphics' as const, label: t.settings.tabs.graphics, icon: <Monitor className="w-4 h-4" /> },
+      { id: 'audio' as const, label: t.settings.tabs.audio, icon: <Volume2 className="w-4 h-4" /> },
+      { id: 'music' as const, label: t.settings.tabs.music, icon: <Music className="w-4 h-4" /> },
+    ],
+    [t],
+  );
 
   const updateCustomGraphics = useCallback(
     (partial: Partial<GameSettings>) => {
@@ -212,6 +220,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const rows = useMemo<SettingRowDef[]>(() => {
     if (activeTab === 'gameplay') {
+      const langs: AppLanguage[] = ['en', 'id', 'ja', 'es'];
       const camModes: CameraMode[] = ['broadcast', 'closeup', 'shoulder'];
       const camLabels: Record<CameraMode, string> = {
         broadcast: 'Broadcast',
@@ -227,8 +236,19 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       return [
         {
+          id: 'language',
+          label: t.settings.languageLabel,
+          tag: '(ID / EN / JP / ES)',
+          tagColor: 'cyan',
+          valueLabel: LANGUAGE_LABELS[settings.language] ?? LANGUAGE_LABELS.en,
+          description: t.settings.languageDesc,
+          kind: 'cycle',
+          onStep: (dir) =>
+            onUpdateSettings({ language: cycleArray(langs, settings.language ?? 'en', dir) }),
+        },
+        {
           id: 'simpleControls',
-          label: 'SIMPLE CONTROLS',
+          label: t.settings.simpleControlsLabel,
           tag: '(ASSIST)',
           tagColor: settings.simpleControls ? 'red' : 'cyan',
           valueLabel: settings.simpleControls ? 'On' : 'Off',
@@ -240,7 +260,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'cameraMode',
-          label: 'CAMERA STYLE',
+          label: t.settings.cameraStyleLabel,
           valueLabel: camLabels[settings.cameraMode],
           description:
             'Switch between TV Broadcast side-angle framing, tight Close-Up ring action, or Over-Shoulder fighter perspective. Press [V] anytime mid-bout to cycle.',
@@ -250,7 +270,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'cameraShake',
-          label: 'CAMERA SHAKE',
+          label: t.settings.cameraShakeLabel,
           valueLabel: shakeLabels[settings.cameraShake],
           description:
             'Controls camera impact tremor on heavy hooks, counter punches, guard breaks, and knockdowns.',
@@ -260,7 +280,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'hitSlowMo',
-          label: 'IMPACT HIT-STOP',
+          label: t.settings.hitStopLabel,
           valueLabel: settings.hitSlowMo ? 'On' : 'Off',
           description:
             'Applies split-second freeze-frame emphasis on clean hooks, uppercuts, parries, and knockdown punches for heavier strike feedback.',
@@ -269,7 +289,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'gameplayTips',
-          label: 'GAMEPLAY TIPS & KEY HINTS',
+          label: t.settings.gameplayTipsLabel,
           valueLabel: settings.gameplayTips ? 'On' : 'Off',
           description:
             'Displays keyboard shortcuts and tactical hints on the Fight HUD during active rounds. Turn off for a clean broadcast presentation.',
@@ -278,7 +298,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'announcerVoice',
-          label: 'RING ANNOUNCER',
+          label: t.settings.announcerLabel,
           valueLabel: settings.announcerVoice ? 'On' : 'Off',
           description:
             'Enables spoken fighter introductions, round calls, and victory announcements before and after bouts.',
@@ -296,10 +316,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       return [
         {
           id: 'openTouchCustomizer',
-          label: 'CUSTOMIZE POSITION & SIZE',
+          label: t.settings.customizeControlsRow,
           tag: '(DRAG & RESIZE)',
           tagColor: 'red',
-          valueLabel: 'Open Editor',
+          valueLabel: t.settings.openEditorBtn,
           description:
             'Open the interactive full-screen layout editor to freely drag every punch button, Block, Dash, and the Joystick to any position and adjust each control size individually.',
           extraNote: 'Works on both touchscreens and mouse drag.',
@@ -309,7 +329,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'globalButtonScale',
-          label: 'ACTION BUTTONS SIZE',
+          label: t.settings.allButtonsSize,
           valueLabel: `${btnPct}%`,
           description:
             'Scales all right-hand touch buttons (Jab, Straight, Hook, Dash, Uppercut, Block) together so you can make them larger or more compact.',
@@ -338,7 +358,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'globalStickScale',
-          label: 'JOYSTICK SIZE',
+          label: t.settings.joystickSize,
           valueLabel: `${stickPct}%`,
           description:
             'Adjusts the overall diameter of the left directional movement joystick ring.',
@@ -367,7 +387,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'touchOpacity',
-          label: 'CONTROL TRANSPARENCY',
+          label: t.settings.controlOpacity,
           valueLabel: `${tc.opacity}%`,
           description:
             'Adjusts visibility opacity of the transparent white touch control rings so the ring action remains unobstructed.',
@@ -396,8 +416,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'resetTouchLayout',
-          label: 'RESET CONTROL LAYOUT',
-          valueLabel: 'Restore Default',
+          label: t.settings.resetControlLayout,
+          valueLabel: t.settings.restoreDefault,
           description:
             'Resets all custom button positions, individual button scales, joystick size, and transparency back to the compact default arc.',
           kind: 'action',
@@ -449,7 +469,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       return [
         {
           id: 'graphicsQuality',
-          label: 'GRAPHICS PRESET',
+          label: t.settings.graphicsPreset,
           tag: settings.graphicsQuality === 'custom' ? '(CUSTOM)' : undefined,
           tagColor: 'amber',
           valueLabel: presetLabel,
@@ -465,7 +485,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'resolutionScale',
-          label: 'RESOLUTION SCALE',
+          label: t.settings.resolutionScale,
           valueLabel: `${settings.resolutionScale}%`,
           description:
             'Adjusts internal 3D WebGL render pixel ratio. Lowering to 75% boosts frame rates on mobile devices; 125%–150% sharpens edges via supersampling.',
@@ -477,7 +497,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'shadowQuality',
-          label: 'SHADOW QUALITY',
+          label: t.settings.shadowQuality,
           valueLabel: shadowLabels[settings.shadowQuality],
           description:
             'Controls real-time directional shadow map resolution beneath boxers, referee, and ring ropes. Higher values deliver crisper soft shadows.',
@@ -489,7 +509,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'bloom',
-          label: 'BLOOM',
+          label: t.settings.bloom,
           valueLabel: bloomLabels[settings.bloom],
           description:
             'Adds realistic HDR light halo glow around arena spotlights, camera flashes, neon signs, and heavy impact sparks.',
@@ -499,7 +519,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'motionBlur',
-          label: 'MOTION BLUR',
+          label: t.settings.motionBlur,
           valueLabel: blurLabels[settings.motionBlur],
           description:
             'Applies camera velocity and radial punch-impact blur during fast slips, dodges, heavy hooks, and slow-motion knockdowns.',
@@ -511,7 +531,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'antiAliasing',
-          label: 'ANTI-ALIASING (FXAA)',
+          label: t.settings.antiAliasing,
           valueLabel: settings.antiAliasing ? 'On' : 'Off',
           description:
             'Smooths jagged polygon edges along ring ropes, fighter silhouettes, and stadium trusses using fast post-process FXAA.',
@@ -520,7 +540,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'crowdDensity',
-          label: 'ARENA CROWD DENSITY',
+          label: t.settings.crowdDensity,
           valueLabel:
             settings.crowdDensity === 'low'
               ? 'Low'
@@ -537,7 +557,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'lightingQuality',
-          label: 'ARENA LIGHTING & IBL',
+          label: t.settings.arenaLighting,
           valueLabel:
             settings.lightingQuality === 'low'
               ? 'Low'
@@ -554,7 +574,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'brightness',
-          label: 'BRIGHTNESS / EXPOSURE',
+          label: t.settings.brightness,
           valueLabel: `${settings.brightness}%`,
           description:
             'Fine-tunes ACES Filmic tone-mapping exposure for the arena and locker room lighting.',
@@ -576,10 +596,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       return [
         {
           id: 'muted',
-          label: 'MASTER AUDIO',
+          label: t.settings.masterAudio,
           tag: settings.muted ? '(MUTED)' : undefined,
           tagColor: 'red',
-          valueLabel: settings.muted ? 'Muted' : 'Enabled',
+          valueLabel: settings.muted ? t.common.muted : 'On',
           description:
             'Master mute toggle for all game sound effects, stadium crowd reactions, announcer calls, and arena music.',
           kind: 'cycle',
@@ -590,7 +610,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'sfxVolume',
-          label: 'SOUND EFFECTS VOLUME',
+          label: t.settings.sfxVolume,
           valueLabel: `${settings.sfxVolume}%`,
           description:
             'Adjusts punch impacts, leather glove snaps, block thuds, ring bell, countdown ticks, and menu feedback clicks.',
@@ -610,7 +630,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'crowdVolume',
-          label: 'ARENA CROWD VOLUME',
+          label: t.settings.crowdVolume,
           valueLabel: `${settings.crowdVolume}%`,
           description:
             'Controls ambient stadium murmur, cheering swells on combos, and explosive crowd roars after knockdowns.',
@@ -632,7 +652,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         },
         {
           id: 'announcerVoiceAudio',
-          label: 'RING ANNOUNCER VOICE',
+          label: t.settings.announcerVoiceAudio,
           valueLabel: settings.announcerVoice ? 'On' : 'Off',
           description:
             'Toggles synthesized ring announcer voiceovers for round starts, referee breaks, and fight decisions.',
@@ -643,14 +663,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
 
     // MUSIC TAB
-    const trackIds = TRACK_CATALOG.map((t) => t.id);
+    const trackIds = TRACK_CATALOG.map((track) => track.id);
     const activeTrackMeta =
-      TRACK_CATALOG.find((t) => t.id === settings.songTrack) ?? TRACK_CATALOG[0];
+      TRACK_CATALOG.find((track) => track.id === settings.songTrack) ?? TRACK_CATALOG[0];
 
     return [
       {
         id: 'songVolume',
-        label: 'MUSIC VOLUME',
+        label: t.settings.musicVolume,
         valueLabel: `${settings.songVolume}%`,
         description:
           'Sets overall volume for locker room music, walkout anthems, and arena soundtrack playback.',
@@ -672,7 +692,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       },
       {
         id: 'musicDucking',
-        label: 'FIGHT AUDIO DUCKING',
+        label: t.settings.fightDucking,
         valueLabel: settings.musicDucking ? 'Auto-Soften' : 'Full Level',
         description:
           'When Auto-Soften is enabled, music automatically lowers and warms during active rounds so punches, parries, and the bell remain crisp.',
@@ -681,7 +701,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       },
       {
         id: 'musicInFight',
-        label: 'PLAY MUSIC IN FIGHTS',
+        label: t.settings.musicInFight,
         valueLabel: settings.musicInFight ? 'Menus & Fights' : 'Menus Only',
         description:
           'Choose whether the soundtrack keeps playing softly behind active rounds or pauses when the bell rings for pure arena realism.',
@@ -710,7 +730,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       }),
       ...(activeTrackMeta ? [] : []),
     ];
-  }, [activeTab, settings, onUpdateSettings, updateCustomGraphics]);
+  }, [activeTab, settings, t, onUpdateSettings, updateCustomGraphics]);
 
   // Clamp selectedIndex when switching tabs
   useEffect(() => {
@@ -731,8 +751,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     soundEngine.unlock();
     soundEngine.playUiClick();
     setActiveTab((prev) => {
-      const ids = TABS.map((t) => t.id);
-      const next = cycleArray(ids, prev, dir);
+      const next = cycleArray(TAB_IDS, prev, dir);
       return next;
     });
     setSelectedIndex(0);
@@ -842,21 +861,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             className="font-display font-bold text-[11px] tracking-[0.28em] text-slate-400 uppercase"
             style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
           >
-            GAME SETTINGS
+            {t.settings.sidebarTitle}
           </div>
 
           <div className="flex flex-col items-center gap-2">
-            {TABS.map((t) => {
-              const isTab = activeTab === t.id;
+            {tabs.map((tab) => {
+              const isTab = activeTab === tab.id;
               return (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
-                  aria-label={t.label}
+                  aria-label={tab.label}
                   onClick={() => {
                     soundEngine.unlock();
                     soundEngine.playUiClick();
-                    setActiveTab(t.id);
+                    setActiveTab(tab.id);
                     setSelectedIndex(0);
                   }}
                   className={`w-7 h-7 flex items-center justify-center rounded transition-colors cursor-pointer ${
@@ -865,7 +884,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       : 'text-slate-500 hover:text-slate-200'
                   }`}
                 >
-                  {t.icon}
+                  {tab.icon}
                 </button>
               );
             })}
@@ -895,7 +914,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </button>
 
               <nav aria-label="Settings Categories" className="flex items-center gap-4 sm:gap-7">
-                {TABS.map((tab) => {
+                {tabs.map((tab) => {
                   const active = activeTab === tab.id;
                   return (
                     <button
@@ -1154,7 +1173,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#e11d48] hover:bg-[#f43f5e] text-white font-display font-bold uppercase tracking-wider text-base cursor-pointer transition-colors"
                     >
                       <Move className="w-4 h-4" />
-                      <span>Open Layout Editor (Drag &amp; Resize)</span>
+                      <span>{t.settings.openEditorBtn}</span>
                     </button>
                   </div>
                 )}
@@ -1384,7 +1403,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <span className="px-1.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-mono-tabular font-bold">
                     Esc
                   </span>
-                  <span>Back</span>
+                  <span>{t.common.back}</span>
                 </button>
               )}
 
@@ -1397,7 +1416,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   R
                 </span>
                 <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-                <span>{resetFlash ? 'Defaults Restored!' : 'Reset to Default'}</span>
+                <span>{resetFlash ? t.settings.defaultsRestored : t.settings.resetDefaults}</span>
               </button>
             </div>
 
@@ -1415,6 +1434,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       {customizerOpen && (
         <TouchControlsCustomizer
           config={settings.touchControls ?? DEFAULT_TOUCH_CONTROLS}
+          language={settings.language}
           onSave={(nextConfig) => {
             onUpdateSettings({ touchControls: nextConfig });
             setCustomizerOpen(false);

@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import {
+  BadgeCheck,
   ArrowLeft,
   Award,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
   Flame,
+  Heart,
   History,
+  Megaphone,
+  MessageCircle,
   Music,
   ShoppingBag,
   Star,
   Swords,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -26,6 +31,12 @@ import {
   UPGRADE_ITEMS,
 } from '../data/fighters';
 import {
+  ensureCareerSocialState,
+  formatFollowers,
+  getSocialPurseBonusPct,
+} from '../data/careerSocial';
+import {
+  AppLanguage,
   BoxerStats,
   CareerState,
   OpponentProfile,
@@ -34,17 +45,22 @@ import {
   UpgradeCategory,
   UpgradeItem,
 } from '../types/game';
+import { getUiText } from '../i18n/translations';
 import { soundEngine } from '../engine/audio';
 import { BagDrillResult, GymBagMiniGame } from './GymBagMiniGame';
 
 interface CareerHubProps {
   career: CareerState;
+  language?: AppLanguage;
   muted: boolean;
   onToggleMute: () => void;
   onRunTraining: (drill: TrainingDrill) => void;
   onCompleteBagDrill: (result: BagDrillResult) => void;
   onUpdateEntranceTrack: (track: SongTrackMode) => void;
   onBuyUpgrade: (item: UpgradeItem) => void;
+  onSocialAction: (action: 'training' | 'callout' | 'fans', nextOpp: OpponentProfile) => void;
+  onLikeSocialPost: (postId: string, nextOpp: OpponentProfile) => void;
+  onReplySocialPost: (postId: string, nextOpp: OpponentProfile) => void;
   onStartNextBout: (opponent: OpponentProfile) => void;
   onExitToTitle: () => void;
 }
@@ -60,14 +76,7 @@ const ENTRANCE_TRACK_OPTIONS: { id: SongTrackMode; label: string }[] = [
   { id: 'track2', label: 'Rap 2 · Trap' },
 ];
 
-type CareerTab = 'home' | 'training' | 'shop' | 'history';
-
-const TAB_LIST: { id: CareerTab; label: string }[] = [
-  { id: 'home', label: 'HOME' },
-  { id: 'training', label: 'TRAINING CAMP' },
-  { id: 'shop', label: 'GEAR & UPGRADES' },
-  { id: 'history', label: 'FIGHT LOG' },
-];
+type CareerTab = 'home' | 'training' | 'social' | 'shop' | 'history';
 
 const STAT_KEYS: { key: keyof BoxerStats; label: string }[] = [
   { key: 'power', label: 'Power' },
@@ -92,12 +101,16 @@ function computeHalfStars(overall: number): number {
 
 export const CareerHub: React.FC<CareerHubProps> = ({
   career,
+  language = 'en',
   muted,
   onToggleMute,
   onRunTraining,
   onCompleteBagDrill,
   onUpdateEntranceTrack,
   onBuyUpgrade,
+  onSocialAction,
+  onLikeSocialPost,
+  onReplySocialPost,
   onStartNextBout,
   onExitToTitle,
 }) => {
@@ -106,10 +119,22 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const [bagCampOpen, setBagCampOpen] = useState(false);
   const [modalView, setModalView] = useState<'stats' | 'league' | 'music' | null>(null);
 
+  const t = getUiText(language);
+  const tabList: { id: CareerTab; label: string }[] = [
+    { id: 'home', label: t.career.tabs.home },
+    { id: 'training', label: t.career.tabs.training },
+    { id: 'social', label: t.career.tabs.social },
+    { id: 'shop', label: t.career.tabs.shop },
+    { id: 'history', label: t.career.tabs.history },
+  ];
+
   const baseProfile = buildCareerFighterProfile(career);
   const currentLeague = CAREER_LEAGUES[career.leagueIndex] ?? CAREER_LEAGUES[0];
   const nextOpponent =
     currentLeague.opponents[career.opponentIndexInLeague] ?? currentLeague.opponents[0];
+  const socialState = ensureCareerSocialState(career, nextOpponent, language);
+  const purseBonusPct = getSocialPurseBonusPct(socialState.hype);
+  const postedThisWeek = socialState.lastPostedWeek >= career.week;
   const effectiveStats = getEffectiveCareerStats(career);
   const overallRating = Math.round(
     (effectiveStats.power +
@@ -135,13 +160,13 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const fighterStars = computeHalfStars(overallRating);
   const activeTrackLabel =
     ENTRANCE_TRACK_OPTIONS.find(
-      (t) => t.id === (career.entranceTrack ?? 'sucker_for_pain'),
+      (tr) => tr.id === (career.entranceTrack ?? 'sucker_for_pain'),
     )?.label ?? 'Sucker for Pain';
 
   const cycleTab = (dir: -1 | 1) => {
     soundEngine.playUiClick();
-    const idx = TAB_LIST.findIndex((t) => t.id === activeTab);
-    const next = TAB_LIST[(idx + dir + TAB_LIST.length) % TAB_LIST.length];
+    const idx = tabList.findIndex((tb) => tb.id === activeTab);
+    const next = tabList[(idx + dir + tabList.length) % tabList.length];
     setActiveTab(next.id);
   };
 
@@ -215,15 +240,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
           </button>
 
           <nav className="flex items-center gap-3 sm:gap-5 ml-1">
-            {TAB_LIST.map((t) => {
-              const active = activeTab === t.id;
+            {tabList.map((tab) => {
+              const active = activeTab === tab.id;
               return (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
                   onClick={() => {
                     soundEngine.playUiClick();
-                    setActiveTab(t.id);
+                    setActiveTab(tab.id);
                   }}
                   className={`font-display font-extrabold text-xs sm:text-sm tracking-wider uppercase whitespace-nowrap shrink-0 pb-0.5 transition-colors cursor-pointer ${
                     active
@@ -231,7 +256,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {t.label}
+                  {tab.label}
                 </button>
               );
             })}
@@ -463,7 +488,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   </div>
                 </div>
 
-                {/* ROW 3: 2x2 COMPACT ACTION GRID (BOXER EVOLUTION, ENTRANCE MUSIC, TRAINING CAMP, GEAR) */}
+                {/* ROW 3: COMPACT ACTION GRID (BOXER EVOLUTION, ENTRANCE MUSIC, TRAINING CAMP, GEAR, SOCIAL MEDIA) */}
                 <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                   <button
                     type="button"
@@ -475,7 +500,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="font-display font-bold text-xs sm:text-sm text-white tracking-wider uppercase truncate">
-                        BOXER EVOLUTION
+                        {t.career.boxerEvolution}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono-tabular">
                         OVR {overallRating} · 6 Attributes
@@ -494,7 +519,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="font-display font-bold text-xs sm:text-sm text-white tracking-wider uppercase truncate">
-                        ENTRANCE MUSIC
+                        {t.career.entranceMusic}
                       </div>
                       <div className="text-[10px] text-slate-400 truncate">
                         {activeTrackLabel}
@@ -513,7 +538,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="font-display font-bold text-xs sm:text-sm text-white tracking-wider uppercase truncate">
-                        TRAINING CAMP
+                        {t.career.trainingCamp}
                       </div>
                       <div className="text-[10px] text-slate-400 truncate">
                         Drills &amp; 14s Bag Camp
@@ -526,13 +551,32 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     type="button"
                     onClick={() => {
                       soundEngine.playUiClick();
-                      setActiveTab('shop');
+                      setActiveTab('social');
                     }}
-                    className="text-left rounded-xs px-3 py-2 border border-white/12 bg-[#0d121d]/90 hover:border-amber-400/50 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    className="text-left rounded-xs px-3 py-2 border border-sky-400/30 bg-sky-950/35 hover:border-sky-400/70 transition-colors cursor-pointer flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="font-display font-bold text-xs sm:text-sm text-white tracking-wider uppercase truncate">
-                        GEAR &amp; UPGRADES
+                        {t.career.socialMedia}
+                      </div>
+                      <div className="text-[10px] text-sky-300 font-mono-tabular truncate">
+                        {formatFollowers(socialState.followers)} · +{purseBonusPct}% Purse
+                      </div>
+                    </div>
+                    <Megaphone className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setActiveTab('shop');
+                    }}
+                    className="col-span-2 text-left rounded-xs px-3 py-2 border border-white/12 bg-[#0d121d]/90 hover:border-amber-400/50 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-display font-bold text-xs sm:text-sm text-white tracking-wider uppercase truncate">
+                        {t.career.gearUpgrades}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono-tabular truncate">
                         ${career.money.toLocaleString()} Funds
@@ -540,6 +584,197 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     </div>
                     <ShoppingBag className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 2B: SOCIAL MEDIA FEED & FIGHT HYPE ── */}
+            {activeTab === 'social' && (
+              <div className="bg-[#0d121d]/94 border border-white/12 rounded-xs p-3 sm:p-4 space-y-3">
+                {/* Social Fighter Banner */}
+                <div className="p-3 rounded-xs bg-black/50 border border-sky-400/30 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-display font-black text-base sm:text-lg text-white uppercase tracking-wide truncate">
+                        {career.customName}
+                      </span>
+                      <BadgeCheck className="w-4 h-4 text-sky-400 shrink-0" />
+                    </div>
+                    <div className="text-xs text-sky-300 font-mono-tabular">
+                      {socialState.handle} · {t.career.verifiedFighter}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 text-xs">
+                    <div>
+                      <div className="text-[10px] text-slate-400 uppercase flex items-center gap-1">
+                        <Users className="w-3 h-3 text-sky-400" />
+                        <span>{t.career.followers}</span>
+                      </div>
+                      <div className="font-mono-tabular font-bold text-sm text-white">
+                        {formatFollowers(socialState.followers)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400 uppercase">{t.career.viralHype}</div>
+                      <div className="font-mono-tabular font-bold text-sm text-amber-300">
+                        {socialState.hype}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400 uppercase">{t.career.purseBonus}</div>
+                      <div className="font-mono-tabular font-bold text-sm text-emerald-400">
+                        +{purseBonusPct}%
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Hype Progress Meter */}
+                <div>
+                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-500 transition-[width] duration-300"
+                      style={{ width: `${socialState.hype}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Post Actions */}
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      disabled={postedThisWeek}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        onSocialAction('training', nextOpponent);
+                      }}
+                      className="py-2 px-2.5 rounded-xs border border-sky-400/35 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-sky-100 uppercase tracking-wide cursor-pointer transition-colors"
+                    >
+                      {t.career.postTraining}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={postedThisWeek}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        onSocialAction('callout', nextOpponent);
+                      }}
+                      className="py-2 px-2.5 rounded-xs border border-rose-400/40 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-rose-100 uppercase tracking-wide cursor-pointer transition-colors"
+                    >
+                      {t.career.calloutOpp}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={postedThisWeek}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        onSocialAction('fans', nextOpponent);
+                      }}
+                      className="py-2 px-2.5 rounded-xs border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-amber-100 uppercase tracking-wide cursor-pointer transition-colors"
+                    >
+                      {t.career.thankFans}
+                    </button>
+                  </div>
+                  {postedThisWeek && (
+                    <div className="text-[11px] text-slate-400 text-center">
+                      {t.career.alreadyPostedWeek}
+                    </div>
+                  )}
+                </div>
+
+                {/* Feed Posts */}
+                <div className="space-y-2 max-h-[260px] overflow-y-auto career-scroll pr-1">
+                  {socialState.posts.map((post) => (
+                    <div
+                      key={post.id}
+                      className="p-3 rounded-xs bg-black/45 border border-white/10 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-display font-bold text-sm text-white truncate">
+                            {post.authorName}
+                          </span>
+                          {post.verified && (
+                            <BadgeCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          )}
+                          <span className="text-[11px] text-slate-400 truncate">
+                            {post.authorHandle} · W{post.week}
+                          </span>
+                        </div>
+                        {post.tag && (
+                          <span
+                            className={`px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase rounded-xs shrink-0 ${
+                              post.authorRole === 'opponent'
+                                ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40'
+                                : post.authorRole === 'media'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                                  : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
+                            }`}
+                          >
+                            {post.tag}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-slate-200 leading-relaxed">{post.text}</p>
+
+                      {post.sampleComments && post.sampleComments.length > 0 && (
+                        <div className="pl-2.5 border-l-2 border-white/12 space-y-1">
+                          {post.sampleComments.map((c) => (
+                            <div key={c.id} className="text-[11px] text-slate-300">
+                              <span className="font-semibold text-white">{c.author}</span>{' '}
+                              <span className="text-slate-500">{c.handle}:</span> {c.text}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-4 pt-1 border-t border-white/8 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            onLikeSocialPost(post.id, nextOpponent);
+                          }}
+                          className={`flex items-center gap-1 cursor-pointer transition-colors ${
+                            post.likedByPlayer
+                              ? 'text-rose-400 font-bold'
+                              : 'text-slate-400 hover:text-rose-300'
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3.5 h-3.5 ${
+                              post.likedByPlayer ? 'fill-rose-400' : ''
+                            }`}
+                          />
+                          <span className="font-mono-tabular">{post.likes.toLocaleString()}</span>
+                          <span>{t.career.like}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={post.repliedByPlayer}
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            onReplySocialPost(post.id, nextOpponent);
+                          }}
+                          className={`flex items-center gap-1 cursor-pointer transition-colors ${
+                            post.repliedByPlayer
+                              ? 'text-sky-300 font-semibold cursor-default'
+                              : 'text-slate-400 hover:text-sky-300'
+                          }`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span className="font-mono-tabular">{post.comments}</span>
+                          <span>
+                            {post.repliedByPlayer ? t.career.replied : t.career.reply}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -838,7 +1073,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             <span className="w-4 h-4 rounded-full bg-white text-slate-950 flex items-center justify-center font-black text-[9px]">
               A
             </span>
-            <span>Fight Night ({currentLeague.rounds}R)</span>
+            <span>{t.career.fightNightBtn} ({currentLeague.rounds}R)</span>
           </button>
 
           <button
@@ -852,7 +1087,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             <span className="w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center font-black text-[9px]">
               <ArrowLeft className="w-2.5 h-2.5" />
             </span>
-            <span>Back to Title</span>
+            <span>{t.career.backToTitleBtn}</span>
           </button>
         </div>
 

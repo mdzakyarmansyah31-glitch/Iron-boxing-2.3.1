@@ -1,9 +1,12 @@
 import React, { useEffect } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { soundEngine } from '../engine/audio';
+import { getUiText } from '../i18n/translations';
+import { AppLanguage } from '../types/game';
 import { IrbHeroLogo } from './IronRingLogo';
 
 interface StartScreenProps {
+  language?: AppLanguage;
   muted: boolean;
   onToggleMute: () => void;
   onEnterMenu: () => void;
@@ -11,11 +14,13 @@ interface StartScreenProps {
 }
 
 export const StartScreen: React.FC<StartScreenProps> = ({
+  language = 'en',
   muted,
   onToggleMute,
   onEnterMenu,
   blockInput = false,
 }) => {
+  const t = getUiText(language);
   useEffect(() => {
     if (blockInput) return;
 
@@ -65,7 +70,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           className="flex items-center gap-2 px-2.5 py-1.5 text-slate-300 hover:text-white text-xs font-medium tracking-wider uppercase transition-colors cursor-pointer drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
         >
           {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          <span>{muted ? 'Muted' : 'Audio On'}</span>
+          <span>{muted ? t.common.muted : t.common.audioOn}</span>
         </button>
       </div>
 
@@ -75,10 +80,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
         <div className="mt-2 sm:mt-3 pl-1 flex flex-col gap-1.5">
           <span className="text-xs sm:text-sm font-display font-bold tracking-[0.34em] text-slate-200 uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,1)]">
-            IRON RING BOXING
+            {t.start.subtitle}
           </span>
           <span className="text-[11px] sm:text-xs font-semibold tracking-[0.32em] text-rose-400 uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,1)] animate-pulse motion-reduce:animate-none">
-            PRESS ANY BUTTON
+            {t.start.pressAnyButton}
           </span>
         </div>
       </div>

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Minus, Move, Plus, RotateCcw, X } from 'lucide-react';
 import {
+  AppLanguage,
   DEFAULT_TOUCH_CONTROLS,
   TouchControlId,
   TouchControlsConfig,
 } from '../types/game';
+import { getUiText } from '../i18n/translations';
 import { soundEngine } from '../engine/audio';
 import {
   cloneTouchControls,
@@ -15,15 +17,18 @@ import {
 
 interface TouchControlsCustomizerProps {
   config: TouchControlsConfig;
+  language?: AppLanguage;
   onSave: (nextConfig: TouchControlsConfig) => void;
   onCancel: () => void;
 }
 
 export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = ({
   config,
+  language = 'en',
   onSave,
   onCancel,
 }) => {
+  const t = getUiText(language);
   const [draft, setDraft] = useState<TouchControlsConfig>(() => cloneTouchControls(config));
   const [selectedId, setSelectedId] = useState<TouchControlId>('uppercut');
 
@@ -121,10 +126,10 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
               <Move className="w-4 h-4 text-[#fb7185] shrink-0" />
               <div className="min-w-0">
                 <h2 className="font-display font-black text-sm sm:text-base tracking-wider uppercase text-white leading-none truncate">
-                  Customize Controls
+                  {t.customizer.title}
                 </h2>
                 <p className="text-[10px] sm:text-[11px] text-slate-400 truncate mt-0.5">
-                  Drag button/joystick to move · Tap to select &amp; resize
+                  {t.customizer.subtitle}
                 </p>
               </div>
             </div>
@@ -134,10 +139,10 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
                 type="button"
                 onClick={resetAll}
                 className="flex items-center gap-1 px-2.5 py-1 bg-white/10 hover:bg-white/18 border border-white/15 text-[11px] font-semibold text-slate-200 cursor-pointer"
-                title="Reset all controls to default"
+                title={t.common.reset}
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
+                <span>{t.common.reset}</span>
               </button>
               <button
                 type="button"
@@ -148,7 +153,7 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
                 className="flex items-center gap-1 px-2.5 py-1 bg-white/10 hover:bg-white/18 border border-white/15 text-[11px] font-semibold text-slate-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Cancel</span>
+                <span>{t.common.cancel}</span>
               </button>
               <button
                 type="button"
@@ -159,7 +164,7 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
                 className="flex items-center gap-1 px-3 py-1 bg-[#e11d48] hover:bg-[#f43f5e] text-white text-[11px] font-bold uppercase tracking-wider cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Save</span>
+                <span>{t.common.save}</span>
               </button>
             </div>
           </div>
@@ -194,7 +199,7 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between text-slate-300">
                 <span className="font-semibold text-amber-300 truncate">
-                  {TOUCH_CONTROL_LABELS[selectedId]} Size
+                  {TOUCH_CONTROL_LABELS[selectedId]} {t.customizer.sizeSuffix}
                 </span>
                 <div className="flex items-center gap-1">
                   <span className="font-mono-tabular font-bold text-white">{selectedScalePct}%</span>
@@ -203,7 +208,7 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
                     onClick={resetSelectedPosition}
                     className="text-[10px] text-slate-400 hover:text-white underline ml-1 cursor-pointer"
                   >
-                    Center
+                    {t.customizer.center}
                   </button>
                 </div>
               </div>
@@ -240,7 +245,7 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
             {/* All Action Buttons Scale */}
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between text-slate-300">
-                <span className="font-semibold">All Buttons Size</span>
+                <span className="font-semibold">{t.customizer.allButtons}</span>
                 <span className="font-mono-tabular font-bold text-white">{globalBtnPct}%</span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -276,7 +281,7 @@ export const TouchControlsCustomizer: React.FC<TouchControlsCustomizerProps> = (
             {/* Opacity Slider */}
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between text-slate-300">
-                <span className="font-semibold">Transparency</span>
+                <span className="font-semibold">{t.customizer.transparency}</span>
                 <span className="font-mono-tabular font-bold text-white">{draft.opacity}%</span>
               </div>
               <input

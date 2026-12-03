@@ -185,6 +185,38 @@ export interface FightRecordEntry {
   purseEarned: number;
 }
 
+export interface SocialComment {
+  id: string;
+  author: string;
+  handle: string;
+  text: string;
+  verified?: boolean;
+}
+
+export interface SocialPost {
+  id: string;
+  week: number;
+  authorName: string;
+  authorHandle: string;
+  authorRole: 'player' | 'opponent' | 'promoter' | 'media' | 'fan';
+  verified?: boolean;
+  text: string;
+  likes: number;
+  comments: number;
+  likedByPlayer?: boolean;
+  repliedByPlayer?: boolean;
+  tag?: string;
+  sampleComments?: SocialComment[];
+}
+
+export interface CareerSocialState {
+  handle: string;
+  followers: number;
+  hype: number; // 0..100
+  lastPostedWeek: number;
+  posts: SocialPost[];
+}
+
 export interface CareerState {
   fighterId: string;
   customName: string;
@@ -206,9 +238,12 @@ export interface CareerState {
   history: FightRecordEntry[];
   isHallOfFame: boolean;
   entranceTrack?: SongTrackMode;
+  social?: CareerSocialState;
 }
 
 export type FightPhase =
+  | 'arena_intro'
+  | 'tale_of_the_tape'
   | 'walkout'
   | 'intro'
   | 'fighting'
@@ -301,6 +336,27 @@ export interface TapeFighterInfo {
   power: number;
   speed: number;
   defense: number;
+}
+
+export interface TaleOfTheTapeCorner {
+  name: string;
+  origin: string;
+  record: string;
+  age: number;
+  heightDisplay: string;
+  weightDisplay: string;
+  reachDisplay: string;
+}
+
+export interface TaleOfTheTapeData {
+  divisionTitle: string;
+  isTitleBout: boolean;
+  boutSubtitle: string;
+  arenaName: string;
+  arenaLocation: string;
+  arenaCategory: string;
+  left: TaleOfTheTapeCorner;
+  right: TaleOfTheTapeCorner;
 }
 
 export interface CombatHudSnapshot {
@@ -405,7 +461,11 @@ export const DEFAULT_TOUCH_CONTROLS: TouchControlsConfig = {
   },
 };
 
+export type AppLanguage = 'en' | 'id' | 'ja' | 'es';
+
 export interface GameSettings {
+  // Language
+  language: AppLanguage;
   // Audio & Music
   songVolume: number; // 0..100
   sfxVolume: number; // 0..100
@@ -436,6 +496,7 @@ export interface GameSettings {
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
+  language: 'en',
   songVolume: 65,
   sfxVolume: 85,
   crowdVolume: 85,

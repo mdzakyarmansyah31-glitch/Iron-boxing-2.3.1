@@ -20,8 +20,11 @@ import {
   CombatHudSnapshot,
   DEFAULT_TOUCH_CONTROLS,
   GameSettings,
+  TaleOfTheTapeData,
 } from '../types/game';
 import { soundEngine } from '../engine/audio';
+import { getUiText } from '../i18n/translations';
+import { CountryFlag } from './CountryFlag';
 import { SettingsPanel } from './SettingsPanel';
 import { TouchControlsCustomizer } from './TouchControlsCustomizer';
 import { TouchControlsLayer } from './TouchControlsLayer';
@@ -35,6 +38,7 @@ interface FightHUDProps {
   isCareerFight: boolean;
   isTournamentFight?: boolean;
   purseInfo?: { purse: number; winBonus: number; koBonus: number };
+  tapeData?: TaleOfTheTapeData;
   paused: boolean;
   muted: boolean;
   settings: GameSettings;
@@ -43,12 +47,14 @@ interface FightHUDProps {
   onTogglePause: () => void;
   onAnalogChange: (x: number, y: number) => void;
   onAttack: (type: AttackType, targetOverride?: AttackTarget) => void;
-  onToggleBodyTarget: () => void;
-  onClinch: () => void;
+  onToggleBodyTarget?: () => void;
+  onClinch?: () => void;
   onCornerFocus: (focus: 'stamina' | 'guard' | 'damage') => void;
   onSkipBetweenRounds: () => void;
   onDodge: () => void;
   onGuardChange: (active: boolean) => void;
+  onSkipArenaIntro?: () => void;
+  onSkipTaleOfTheTape?: () => void;
   onSkipHighlight: () => void;
   onSkipWalkout?: () => void;
   onSkipCelebration?: () => void;
@@ -70,31 +76,11 @@ function getBroadcastName(fullName: string): string {
   return parts[parts.length - 1].toUpperCase();
 }
 
-const FistIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg
-    viewBox="0 0 32 32"
-    fill="currentColor"
-    aria-hidden="true"
-    className={className}
-  >
-    <path d="M8.5 11.2c-1.4 0-2.5 1.1-2.5 2.5v3.1c0 1.4.9 2.5 2.1 2.8v-6.1c0-.8.2-1.6.4-2.3zm3.2-2.2c-1.5 0-2.7 1.2-2.7 2.7v5.7c0 1.1.9 2 2 2h.6v-8.3c0-.8.1-1.5.1-2.1zm4.6-.8c-1.6 0-2.9 1.3-2.9 2.9v6.3c0 1.1.9 2 2 2h.8V10.6c0-.8.1-1.7.1-2.4zm4.8.7c-1.5 0-2.7 1.2-2.7 2.7v5.8c0 1.1.9 2 2 2h.5v-8.5c0-.7.2-1.4.2-2zm4.6 1.5c-1.3 0-2.4 1-2.4 2.3v5.1c0 .9.8 1.6 1.7 1.6h.6c1.1 0 2-.9 2-2v-5c0-1.1-.8-2-1.9-2zM9.2 21c-.9 0-1.6.8-1.3 1.7.8 2.4 2.9 4.2 5.9 4.6 1.8.2 4.1.1 6-.4 2.6-.7 4.7-2.4 5.5-4.8.3-.8-.3-1.7-1.2-1.7-2.6.2-5.4.5-8.5.4-2.3-.1-4.4-.2-6.4.2z" />
-  </svg>
-);
-
-const DashIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg
-    viewBox="0 0 32 32"
-    fill="currentColor"
-    aria-hidden="true"
-    className={className}
-  >
-    <circle cx="21.5" cy="7.5" r="2.6" />
-    <path d="M16.2 11.4l-4.2 1.2c-.6.2-1 .8-.8 1.4.2.6.8 1 1.4.8l3.1-.9 1.7 2.2-4 4.1-4.1.6c-.7.1-1.2.7-1.1 1.4.1.7.7 1.2 1.4 1.1l4.8-.7c.3-.1.6-.2.8-.4l3.5-3.6 2.1 2.1-1.6 5.2c-.2.7.2 1.4.9 1.6.7.2 1.4-.2 1.6-.9l1.9-6.2c.2-.5 0-1-.3-1.4l-2.6-2.7 1.9-1.9 2.4 1.5c.6.4 1.4.2 1.7-.4.4-.6.2-1.3-.4-1.7l-3.2-2c-.5-.3-1.1-.3-1.6 0l-1.9 1.4-1.8-1.9c-.4-.4-1-.6-1.7-.4z" />
-    <rect x="4" y="12.2" width="5.5" height="1.4" rx="0.7" />
-    <rect x="2.5" y="15.4" width="6.5" height="1.4" rx="0.7" />
-    <rect x="4.5" y="18.6" width="4.5" height="1.4" rx="0.7" />
-  </svg>
-);
+function splitFighterLines(fullName: string): [string, string] {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return ['', (parts[0] ?? 'BOXER').toUpperCase()];
+  return [parts[0].toUpperCase(), parts.slice(1).join(' ').toUpperCase()];
+}
 
 export const FightHUD: React.FC<FightHUDProps> = React.memo(({
   hud,
@@ -105,6 +91,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
   isCareerFight,
   isTournamentFight = false,
   purseInfo,
+  tapeData,
   paused,
   muted,
   settings,
@@ -113,12 +100,12 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
   onTogglePause,
   onAnalogChange,
   onAttack,
-  onToggleBodyTarget,
-  onClinch,
   onCornerFocus,
   onSkipBetweenRounds,
   onDodge,
   onGuardChange,
+  onSkipArenaIntro,
+  onSkipTaleOfTheTape,
   onSkipHighlight,
   onSkipWalkout,
   onSkipCelebration,
@@ -127,6 +114,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
 }) => {
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
   const [pauseCustomizerOpen, setPauseCustomizerOpen] = useState(false);
+  const t = getUiText(settings.language);
 
   useEffect(() => {
     if (!paused) {
@@ -199,10 +187,13 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
           : 0)
       : 0;
 
+  const isArenaIntro = hud.phase === 'arena_intro';
+  const isTaleOfTheTape = hud.phase === 'tale_of_the_tape';
   const isHighlight = hud.phase === 'highlight';
   const isWalkout = hud.phase === 'walkout';
   const isCelebration = hud.phase === 'celebration';
-  const isCinematicBarPhase = isHighlight || isWalkout || isCelebration;
+  const isCinematicBarPhase =
+    isArenaIntro || isTaleOfTheTape || isHighlight || isWalkout || isCelebration;
   const celebrationWinnerName = hud.winner === 'player' ? playerName : opponentName;
   const highlightAttackerName =
     hud.highlightAttacker === 'player' ? playerName : opponentName;
@@ -225,8 +216,268 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
   const downedCountForTarget =
     hud.knockdownTarget === 'player' ? hud.playerKnockdowns : hud.oppKnockdowns;
 
+  const fallbackTape: TaleOfTheTapeData = tapeData ?? {
+    divisionTitle: 'MAIN EVENT',
+    isTitleBout: false,
+    boutSubtitle: t.hud.bout,
+    arenaName: 'Iron Ring Garden',
+    arenaLocation: 'Las Vegas, USA',
+    arenaCategory: 'PPV Stadium',
+    left: {
+      name: playerIsLeft ? playerName : opponentName,
+      origin: 'Las Vegas, USA',
+      record: '14-2-0',
+      age: 27,
+      heightDisplay: '6\'1"',
+      weightDisplay: '185 lbs',
+      reachDisplay: '74"',
+    },
+    right: {
+      name: playerIsLeft ? opponentName : playerName,
+      origin: 'Tokyo, JPN',
+      record: '18-1-0',
+      age: 29,
+      heightDisplay: '6\'0"',
+      weightDisplay: '185 lbs',
+      reachDisplay: '73"',
+    },
+  };
+
+  const [leftFirst, leftLast] = splitFighterLines(fallbackTape.left.name);
+  const [rightFirst, rightLast] = splitFighterLines(fallbackTape.right.name);
+
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between px-2 py-1.5 sm:px-4 sm:py-2.5">
+
+      {/* PRE-FIGHT ARENA CINEMATIC SHOWCASE */}
+      {isArenaIntro && (
+        <>
+          <div className="fixed top-0 inset-x-0 h-10 sm:h-12 bg-black/95 flex items-center justify-between px-4 sm:px-6 border-b border-white/10">
+            <div className="flex items-center gap-2 text-xs sm:text-sm">
+              <span className="font-display italic font-black tracking-wider text-[#e11d48] uppercase">
+                {t.hud.arenaShowcase}
+              </span>
+              <span className="text-slate-500" aria-hidden="true">·</span>
+              <span className="text-slate-200 font-semibold uppercase tracking-wide">
+                {fallbackTape.arenaName}
+              </span>
+            </div>
+
+            <div className="w-20 sm:w-28 h-1 bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-[#e11d48] transition-[width] duration-75"
+                style={{ width: `${Math.round(hud.phaseProgress * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="fixed bottom-12 sm:bottom-16 left-4 sm:left-8 max-w-md pointer-events-none">
+            <div className="bg-black/70 border-l-4 border-[#e11d48] px-4 py-2.5 backdrop-blur-sm shadow-2xl">
+              <div className="text-[10px] sm:text-xs font-bold tracking-[0.22em] text-amber-300 uppercase">
+                {fallbackTape.arenaCategory} · {fallbackTape.arenaLocation}
+              </div>
+              <div className="font-display italic font-black text-xl sm:text-3xl text-white uppercase tracking-wide leading-tight mt-0.5">
+                {fallbackTape.arenaName}
+              </div>
+              <div className="text-xs text-slate-300 font-medium mt-0.5 uppercase tracking-wider">
+                {fallbackTape.left.name} vs {fallbackTape.right.name}
+              </div>
+            </div>
+          </div>
+
+          <div className="fixed bottom-0 inset-x-0 h-11 sm:h-14 bg-black/95 flex items-center justify-between px-4 sm:px-6 border-t border-white/10 pointer-events-auto">
+            <div className="text-xs text-slate-300 uppercase tracking-wider font-semibold truncate">
+              {fallbackTape.divisionTitle} · {fallbackTape.isTitleBout ? t.hud.championship : t.hud.bout}
+            </div>
+            {onSkipArenaIntro && (
+              <button
+                type="button"
+                onClick={onSkipArenaIntro}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/10 hover:bg-white/20 text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+              >
+                <span>{t.hud.skipArena}</span>
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* PRE-FIGHT UFC-STYLE TALE OF THE TAPE CHARACTER PREVIEW */}
+      {isTaleOfTheTape && (
+        <div className="fixed inset-0 z-25 pointer-events-none flex items-center justify-center px-2 sm:px-6">
+          {/* LEFT CORNER FIGHTER OVERLAY (Name + Hairline + Flag + W-L-D) */}
+          <div className="fixed bottom-12 sm:bottom-14 left-3 sm:left-8 lg:left-12 w-[30%] max-w-[230px] text-center">
+            <div className="drop-shadow-[0_3px_10px_rgba(0,0,0,0.98)]">
+              {leftFirst && (
+                <div className="font-display font-black text-base sm:text-2xl lg:text-3xl text-white uppercase leading-[0.94] tracking-wide">
+                  {leftFirst}
+                </div>
+              )}
+              <div className="font-display font-black text-base sm:text-2xl lg:text-3xl text-white uppercase leading-[0.96] tracking-wide truncate">
+                {leftLast}
+              </div>
+            </div>
+            <div className="h-[1.5px] bg-white/90 w-full mt-1.5 shadow" />
+            <div className="mt-1 flex items-center bg-black/78 border border-white/10 h-5 sm:h-6 overflow-hidden shadow-lg">
+              <div className="h-full px-1 flex items-center bg-black/40 shrink-0">
+                <CountryFlag
+                  origin={fallbackTape.left.origin}
+                  className="w-5 h-3.5 sm:w-7 sm:h-4.5 object-cover"
+                />
+              </div>
+              <div className="flex-1 text-center font-mono-tabular font-bold text-[11px] sm:text-sm text-white tracking-wider">
+                {fallbackTape.left.record}
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT CORNER FIGHTER OVERLAY (Name + Hairline + Flag + W-L-D) */}
+          <div className="fixed bottom-12 sm:bottom-14 right-3 sm:right-8 lg:right-12 w-[30%] max-w-[230px] text-center">
+            <div className="drop-shadow-[0_3px_10px_rgba(0,0,0,0.98)]">
+              {rightFirst && (
+                <div className="font-display font-black text-base sm:text-2xl lg:text-3xl text-white uppercase leading-[0.94] tracking-wide">
+                  {rightFirst}
+                </div>
+              )}
+              <div className="font-display font-black text-base sm:text-2xl lg:text-3xl text-white uppercase leading-[0.96] tracking-wide truncate">
+                {rightLast}
+              </div>
+            </div>
+            <div className="h-[1.5px] bg-white/90 w-full mt-1.5 shadow" />
+            <div className="mt-1 flex items-center bg-black/78 border border-white/10 h-5 sm:h-6 overflow-hidden shadow-lg">
+              <div className="h-full px-1 flex items-center bg-black/40 shrink-0">
+                <CountryFlag
+                  origin={fallbackTape.right.origin}
+                  className="w-5 h-3.5 sm:w-7 sm:h-4.5 object-cover"
+                />
+              </div>
+              <div className="flex-1 text-center font-mono-tabular font-bold text-[11px] sm:text-sm text-white tracking-wider">
+                {fallbackTape.right.record}
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER TALE OF THE TAPE TRANSLUCENT CARD */}
+          <div className="relative flex items-start justify-center self-start mt-1 sm:mt-4 w-[210px] sm:w-[295px] md:w-[340px] shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+            {/* LEFT OUTER COLORED VERTICAL ORIGIN STRIP */}
+            <div
+              className={`hidden sm:flex w-6 md:w-7 self-stretch mb-16 flex-col items-center justify-center overflow-hidden ${
+                fallbackTape.isTitleBout
+                  ? 'bg-gradient-to-b from-[#d4af37] to-[#9a7b22] text-black/85'
+                  : 'bg-gradient-to-b from-[#ef4444] to-[#b91c1c] text-white/95'
+              }`}
+            >
+              <span
+                className="font-mono-tabular font-bold text-[9px] tracking-[0.18em] uppercase whitespace-nowrap"
+                style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+              >
+                {fallbackTape.left.origin.toUpperCase()}
+              </span>
+            </div>
+
+            {/* CENTER DARK GLASS PANEL */}
+            <div className="flex-1 bg-[#12141a]/82 backdrop-blur-md border-x border-b border-white/12 text-center">
+              {/* TOP ACCENT BANNER (GOLD CHAMPIONSHIP / RED FIGHT NIGHT) */}
+              <div className="flex justify-center">
+                <div
+                  className={`px-5 sm:px-7 py-2 sm:py-3 flex flex-col items-center justify-center ${
+                    fallbackTape.isTitleBout
+                      ? 'bg-gradient-to-b from-[#d4af37] to-[#a17d1f] text-white'
+                      : 'bg-gradient-to-b from-[#ef4444] to-[#c8102e] text-white'
+                  }`}
+                >
+                  <span className="font-display italic font-black text-base sm:text-xl tracking-wider uppercase leading-none drop-shadow">
+                    IRON RING
+                  </span>
+                  <span className="text-[8px] sm:text-[9px] font-bold tracking-[0.26em] uppercase leading-none mt-0.5 opacity-95">
+                    {fallbackTape.isTitleBout ? t.hud.championship : 'FIGHT NIGHT'}
+                  </span>
+                </div>
+              </div>
+
+              {/* WEIGHT CLASS & BOUT SUBTITLE */}
+              <div className="px-3 pt-2.5 pb-3 sm:pt-3.5 sm:pb-4 border-b border-white/12">
+                <div className="font-display font-black text-sm sm:text-xl md:text-2xl text-white uppercase tracking-wider leading-none">
+                  {fallbackTape.divisionTitle}
+                </div>
+                <div className="font-display italic text-[10px] sm:text-xs text-slate-300 uppercase tracking-[0.22em] mt-1">
+                  {fallbackTape.boutSubtitle}
+                </div>
+              </div>
+
+              {/* 4 METRIC COMPARISON ROWS: AGE, HEIGHT, WEIGHT, REACH */}
+              <div className="divide-y divide-white/10">
+                {[
+                  {
+                    label: t.hud.age,
+                    left: String(fallbackTape.left.age),
+                    right: String(fallbackTape.right.age),
+                  },
+                  {
+                    label: t.hud.height,
+                    left: fallbackTape.left.heightDisplay,
+                    right: fallbackTape.right.heightDisplay,
+                  },
+                  {
+                    label: t.hud.weight,
+                    left: fallbackTape.left.weightDisplay,
+                    right: fallbackTape.right.weightDisplay,
+                  },
+                  {
+                    label: t.hud.reach,
+                    left: fallbackTape.left.reachDisplay,
+                    right: fallbackTape.right.reachDisplay,
+                  },
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    className="grid grid-cols-[1fr_auto_1fr] items-center px-2.5 sm:px-4 py-2 sm:py-3.5"
+                  >
+                    <span className="font-sans font-semibold text-xs sm:text-base md:text-lg text-white tabular-nums text-left">
+                      {row.left}
+                    </span>
+                    <span className="font-sans font-semibold text-[9px] sm:text-[11px] tracking-[0.18em] text-slate-300/90 uppercase px-2">
+                      {row.label}
+                    </span>
+                    <span className="font-sans font-semibold text-xs sm:text-base md:text-lg text-white tabular-nums text-right">
+                      {row.right}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* RIGHT OUTER COLORED VERTICAL ORIGIN STRIP */}
+            <div
+              className={`hidden sm:flex w-6 md:w-7 self-stretch mb-16 flex-col items-center justify-center overflow-hidden ${
+                fallbackTape.isTitleBout
+                  ? 'bg-gradient-to-b from-[#d4af37] to-[#9a7b22] text-black/85'
+                  : 'bg-gradient-to-b from-[#ef4444] to-[#b91c1c] text-white/95'
+              }`}
+            >
+              <span
+                className="font-mono-tabular font-bold text-[9px] tracking-[0.18em] uppercase whitespace-nowrap"
+                style={{ writingMode: 'vertical-rl' }}
+              >
+                {fallbackTape.right.origin.toUpperCase()}
+              </span>
+            </div>
+          </div>
+
+          {/* BOTTOM SKIP BUTTON (like UFC bottom-left Skip prompt) */}
+          {onSkipTaleOfTheTape && (
+            <button
+              type="button"
+              onClick={onSkipTaleOfTheTape}
+              className="fixed bottom-3 left-3 sm:bottom-4 sm:left-6 pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded bg-black/70 hover:bg-black/90 border border-white/20 text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              <span>{t.hud.skipPreview}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* PRE-FIGHT WALKOUT BROADCAST STRIP */}
       {isWalkout && (
@@ -269,7 +520,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                 onClick={onSkipWalkout}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/10 hover:bg-white/18 text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer shrink-0"
               >
-                <span>Skip Entrance</span>
+                <span>{t.hud.skipEntrance}</span>
                 <SkipForward className="w-3.5 h-3.5" />
               </button>
             )}
@@ -375,7 +626,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
               onClick={onSkipHighlight}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/10 hover:bg-white/18 text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer shrink-0"
             >
-              <span>Skip Replay</span>
+              <span>{t.hud.skipReplay}</span>
               <SkipForward className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -707,7 +958,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
         <div className="flex flex-col items-center justify-center my-auto">
           <div className="bg-black/85 border-l-4 border-red-500 px-7 py-4 text-center shadow-2xl">
             <div className="text-[10px] font-display font-bold tracking-[0.22em] uppercase text-amber-300 mb-0.5">
-              KNOCKDOWN {Math.min(3, downedCountForTarget)} / 3
+              {t.hud.knockdown} {Math.min(3, downedCountForTarget)} / 3
             </div>
             <div className="text-xs font-display font-bold tracking-[0.2em] uppercase text-red-400 mb-0.5">
               {hud.knockdownTarget === 'player'
@@ -719,12 +970,12 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
             </div>
             {downedCountForTarget >= 3 ? (
               <div className="text-xs text-red-300 mt-1.5 font-semibold uppercase tracking-wider">
-                3rd Knockdown · Fight Stopped
+                {t.hud.thirdKdStopped}
               </div>
             ) : (
               hud.knockdownTarget === 'player' && (
                 <div className="text-xs text-amber-300 mt-1.5 font-medium">
-                  Tap any punch or Dash button to get back up
+                  {t.hud.tapToGetUp}
                 </div>
               )
             )}
@@ -738,7 +989,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
           <div className="bg-[#0b0e14]/94 border border-white/15 border-t-2 border-t-[#e11d48] p-4 shadow-2xl">
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="font-display italic font-black text-lg tracking-wider uppercase text-white">
-                CORNER STOOL · ROUND {hud.round} COMPLETE
+                {t.hud.cornerStool} · ROUND {hud.round}
               </span>
               <span className="font-mono-tabular text-xs font-bold text-amber-400">
                 {Math.max(1, Math.ceil(hud.betweenRoundsTimer))}s
@@ -780,7 +1031,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
               onClick={onSkipBetweenRounds}
               className="w-full flex items-center justify-center gap-1.5 py-2 bg-[#e11d48] hover:bg-[#f43f5e] text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
             >
-              <span>Ready for Round {hud.round + 1}</span>
+              <span>{t.hud.readyNextRound} {hud.round + 1}</span>
               <SkipForward className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -806,6 +1057,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
         <div className="pointer-events-auto">
           <TouchControlsCustomizer
             config={settings.touchControls ?? DEFAULT_TOUCH_CONTROLS}
+            language={settings.language}
             onSave={(nextConfig) => {
               onUpdateSettings({ touchControls: nextConfig });
               setPauseCustomizerOpen(false);
@@ -828,7 +1080,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
           <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto career-scroll bg-[#0d1016] border border-white/15 border-t-2 border-t-[#e11d48] p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-1">
               <h2 className="font-display italic text-3xl font-black uppercase text-white tracking-wide">
-                Bout Paused
+                {t.hud.boutPaused}
               </h2>
             </div>
             <p className="text-xs text-slate-400 mb-4">
@@ -842,7 +1094,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#e11d48] hover:bg-[#f43f5e] text-white font-display font-bold uppercase tracking-wider text-lg cursor-pointer"
                 >
                   <Play className="w-4 h-4" />
-                  <span>Resume Fight</span>
+                  <span>{t.hud.resumeFight}</span>
                 </button>
                 <button
                   type="button"
@@ -856,7 +1108,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                 >
                   <Camera className="w-4 h-4" />
                   <span>
-                    Camera:{' '}
+                    {t.hud.camera}:{' '}
                     {settings.cameraMode === 'broadcast'
                       ? 'Broadcast'
                       : settings.cameraMode === 'closeup'
@@ -873,7 +1125,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white/10 hover:bg-white/15 text-white text-sm font-medium cursor-pointer"
                 >
                   <Move className="w-4 h-4" />
-                  <span>Customize Touch Controls</span>
+                  <span>{t.hud.customizeControls}</span>
                 </button>
                 <button
                   type="button"
@@ -884,7 +1136,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white/10 hover:bg-white/15 text-white text-sm font-medium cursor-pointer"
                 >
                   <Settings className="w-4 h-4" />
-                  <span>Settings &amp; Graphics</span>
+                  <span>{t.hud.settingsGraphics}</span>
                 </button>
                 <button
                   type="button"
@@ -894,10 +1146,10 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                   <ArrowLeft className="w-4 h-4" />
                   <span>
                     {isCareerFight
-                      ? 'Forfeit & Return to Gym'
+                      ? t.hud.returnGym
                       : isTournamentFight
-                        ? 'Forfeit & Return to Bracket'
-                        : 'Exit to Title Screen'}
+                        ? t.hud.returnBracket
+                        : t.hud.backToTitle}
                   </span>
                 </button>
               </div>
@@ -913,7 +1165,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
               OFFICIAL DECISION · ROUND {hud.round}
             </div>
             <h2 className="font-display italic text-4xl font-black text-white uppercase tracking-wide mb-1">
-              {hud.winner === 'player' ? 'VICTORY' : 'DEFEAT'}
+              {hud.winner === 'player' ? t.hud.victory : t.hud.defeat}
             </h2>
             <p className="text-sm text-slate-300 mb-4">
               {hud.winner === 'player' ? playerName : opponentName} wins by{' '}
@@ -1052,7 +1304,7 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-white/10 hover:bg-white/15 text-white font-display font-bold uppercase tracking-wider text-base cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>Rematch</span>
+                  <span>{t.hud.rematch}</span>
                 </button>
               )}
               <button
@@ -1061,10 +1313,10 @@ export const FightHUD: React.FC<FightHUDProps> = React.memo(({
                 className="flex-1 py-2.5 px-4 bg-[#e11d48] hover:bg-[#f43f5e] text-white font-display font-extrabold uppercase tracking-wider text-lg cursor-pointer"
               >
                 {isCareerFight
-                  ? 'Return to Career Hub'
+                  ? t.career.tabs.home
                   : isTournamentFight
-                    ? 'Return to Bracket'
-                    : 'Back to Title'}
+                    ? t.hud.returnBracket
+                    : t.hud.backToTitle}
               </button>
             </div>
           </div>
